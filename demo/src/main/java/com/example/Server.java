@@ -1,5 +1,3 @@
-package com.example;
-
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -9,10 +7,12 @@ public class Server {
     public static void main(String[] args) throws IOException {
         ServerSocket server = new ServerSocket(3000);
         System.out.println("Server avviato sulla porta 3000");
+        boolean attivo = true;
+        private static final String[] Estensioni = {"txt", "md", "csv"};
 
         do {
             try (Socket socket = server.accept()) {
-                System.out.println("Nuova connessione da porta 3000");
+                System.out.println("Nuova connessione dalla porta 3000 ");
 
                 BufferedReader in = new BufferedReader(
                         new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -27,36 +27,58 @@ public class Server {
                 }
 
                 if (richiesta.trim().isEmpty()) {
-                    inviaStato(out, "ERR SYNTAX");
+                    out.println("ERR SYNTAX");
+                    out.println();
+                    continue;
+                }
+
+                if (richiesta.trim().equals("ESCI")) {
+                    attivo = false;
                     continue;
                 }
 
                 String[] parti = richiesta.trim().split("\\s+");
 
                 if (!parti[0].equals("LEGGI")) {
-                    inviaStato(out, "ERR UNKNOWNCMD");
+                    out.println("ERR UNKNOWNCMD");
+                    out.println();
                     continue;
                 }
 
                 if (parti.length != 2) {
-                    inviaStato(out, "ERR SYNTAX");
+                    out.println("ERR SYNTAX");
+                    out.println();
                     continue;
                 }
 
                 String nomeFile = parti[1];
 
-                if (nomeFile.contains("/") || nomeFile.contains("\\") || nomeFile.contains("..")
-                        || !nomeFile.endsWith(".txt")) {
-                    inviaStato(out, "ERR SYNTAX");
+                if (nomeFile.contains("/") || nomeFile.contains("\\") || nomeFile.contains("..")) {
+                    out.println("ERR SYNTAX");
+                    out.println();
                     continue;
                 }
 
-                File cartella = new File("documenti");
-                File file = new File(cartella, nomeFile);
-                System.out.println("Cerco: " + file.getAbsolutePath());
+                 File cartella = new File("documenti");
+                File file = null;
+                String estensioneTrovata = null;
 
-                if (!file.isFile()) {
-                    inviaStato(out, "ERR NOTFOUND");
+                for (int i = 0; i < Estensioni.length; i++) {
+                    String estensione = Estensioni[i];
+                    File candidato = new File(cartella, nomeFile + "." + estensione);
+
+                    if (candidato.isFile()) {
+                        file = candidato;
+                        estensioneTrovata = estensione;
+                        break;
+                    }
+                }
+
+                System.out.println("Cerco: " + nomeFile);
+
+                if (file == null) {
+                    out.println("ERR NOTFOUND");
+                    out.println();
                     continue;
                 }
 
@@ -65,6 +87,7 @@ public class Server {
                         new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
 
                     out.println("OK FILE");
+                    out.println("TYPE " + estensioneTrovata);
                     out.println();
                     statoInviato = true;
 
@@ -77,19 +100,20 @@ public class Server {
                     }
                 } catch (IOException e) {
                     if (statoInviato) {
-                        System.err.println("Errore durante la lettura di " + nomeFile + ": " + e.getMessage());
+                        System.err.println("Errore durante la lettura di "
+                                + nomeFile + ": " + e.getMessage());
                     } else {
-                        inviaStato(out, "ERR READ");
+                        out.println("ERR READ");
+                        out.println();
                     }
                 }
+
             } catch (IOException e) {
                 System.err.println("Errore di connessione: " + e.getMessage());
             }
-        } while (true);
-    }
+        } while (attivo);
 
-    private static void inviaStato(PrintWriter out, String stato) {
-        out.println(stato);
-        out.println();
+        server.close();
+        System.out.println("Server spento.");
     }
 }
