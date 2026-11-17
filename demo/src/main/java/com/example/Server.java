@@ -1,14 +1,21 @@
+package com.example;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 public class Server {
+
+    private static final String[][] TIPI = {
+            {"txt", "text/plain; charset=utf-8"},
+            {"md", "text/markdown; charset=utf-8"},
+            {"csv", "text/csv; charset=utf-8"}
+    };
 
     public static void main(String[] args) throws IOException {
         ServerSocket server = new ServerSocket(3000);
         System.out.println("Server avviato sulla porta 3000");
         boolean attivo = true;
-        private static final String[] Estensioni = {"txt", "md", "csv"};
 
         do {
             try (Socket socket = server.accept()) {
@@ -53,23 +60,23 @@ public class Server {
 
                 String nomeFile = parti[1];
 
-                if (nomeFile.contains("/") || nomeFile.contains("\\") || nomeFile.contains("..")) {
+                if (nomeFile.contains(".") || nomeFile.contains("/")
+                        || nomeFile.contains("\\") || nomeFile.contains(" ")) {
                     out.println("ERR SYNTAX");
                     out.println();
                     continue;
                 }
 
-                 File cartella = new File("documenti");
+                File cartella = new File("documenti");
                 File file = null;
-                String estensioneTrovata = null;
+                String tipoMime = null;
 
-                for (int i = 0; i < Estensioni.length; i++) {
-                    String estensione = Estensioni[i];
-                    File candidato = new File(cartella, nomeFile + "." + estensione);
+                for (int i = 0; i < TIPI.length; i++) {
+                    File candidato = new File(cartella, nomeFile + "." + TIPI[i][0]);
 
                     if (candidato.isFile()) {
                         file = candidato;
-                        estensioneTrovata = estensione;
+                        tipoMime = TIPI[i][1];
                         break;
                     }
                 }
@@ -82,30 +89,23 @@ public class Server {
                     continue;
                 }
 
-                boolean statoInviato = false;
-                try (BufferedReader lettoreFile = new BufferedReader(
-                        new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                try {
+                    byte[] dati = Files.readAllBytes(file.toPath());
 
                     out.println("OK FILE");
-                    out.println("TYPE " + estensioneTrovata);
+                    out.println("Content-Type: " + tipoMime);
+                    out.println("Content-Length: " + dati.length);
                     out.println();
-                    statoInviato = true;
+                    out.flush();
 
-                    String riga = lettoreFile.readLine();
-                    if (riga != null) {
-                        do {
-                            out.println(riga);
-                            riga = lettoreFile.readLine();
-                        } while (riga != null);
-                    }
+                    socket.getOutputStream().write(dati);
+                    socket.getOutputStream().flush();
+
                 } catch (IOException e) {
-                    if (statoInviato) {
-                        System.err.println("Errore durante la lettura di "
-                                + nomeFile + ": " + e.getMessage());
-                    } else {
-                        out.println("ERR READ");
-                        out.println();
-                    }
+                    out.println("ERR READ");
+                    out.println();
+                    System.err.println("Errore durante la lettura di "
+                            + file.getName() + ": " + e.getMessage());
                 }
 
             } catch (IOException e) {
