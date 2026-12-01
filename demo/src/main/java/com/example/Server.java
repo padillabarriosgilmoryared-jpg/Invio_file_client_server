@@ -1,4 +1,5 @@
 package com.example;
+
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -15,16 +16,13 @@ public class Server {
     public static void main(String[] args) throws IOException {
         ServerSocket server = new ServerSocket(3000);
         System.out.println("Server avviato sulla porta 3000");
-        boolean attivo = true;
 
-        do {
-            try (Socket socket = server.accept()) {
-                System.out.println("Nuova connessione dalla porta 3000 ");
-
-                BufferedReader in = new BufferedReader(
-                        new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-                PrintWriter out = new PrintWriter(
-                        new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+        while (true) {
+            try (Socket socket = server.accept();
+                 BufferedReader in = new BufferedReader(
+                         new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                 PrintWriter out = new PrintWriter(
+                         new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true)) {
 
                 String richiesta = in.readLine();
                 System.out.println("Ricevuto: " + richiesta);
@@ -34,49 +32,58 @@ public class Server {
                 }
 
                 if (richiesta.trim().isEmpty()) {
-                    out.println("400 Bad Request");
-                    out.println();
-                    continue;
-                }
-
-                if (richiesta.trim().equals("ESCI")) {
-                    attivo = false;
+                    errore(out, "400 Bad Request");
                     continue;
                 }
 
                 String[] parti = richiesta.trim().split("\\s+");
 
+                if (parti.length != 3) {
+                    errore(out, "400 Bad Request");
+                    continue;
+                }
+
+                if (!parti[1].startsWith("/")) {
+                    errore(out, "400 Bad Request");
+                    continue;
+                }
+
+                if (!parti[2].startsWith("ARCH/")) {
+                    errore(out, "400 Bad Request");
+                    continue;
+                }
+
+                if (!parti[2].equals("ARCH/1.0")) {
+                    errore(out, "505 Version Not Supported");
+                    continue;
+                }
+
                 if (!parti[0].equals("LEGGI")) {
-                    out.println("501 Not Implemented");
-                    out.println();
+                    errore(out, "501 Not Implemented");
                     continue;
                 }
 
-                if (parti.length != 2) {
-                    out.println("400 Bad Request");
-                    out.println();
-                    continue;
-                }
+                String nomeFile = parti[1].substring(1);
 
-                String nomeFile = parti[1];
-
-                if (nomeFile.contains(".") || nomeFile.contains("/")
-                        || nomeFile.contains("\\") || nomeFile.contains(" ")) {
-                    out.println("400 Bad Request");
-                    out.println();
+                if (nomeFile.isEmpty()
+                        || nomeFile.contains(".")
+                        || nomeFile.contains("/")
+                        || nomeFile.contains("\\")
+                        || nomeFile.contains(" ")) {
+                    errore(out, "400 Bad Request");
                     continue;
                 }
 
                 File cartella = new File("documenti");
                 File file = null;
-                String tipo = null;
+                String tipoMime = null;
 
-                for (int i = 0; i < TIPI.length; i++) {
-                    File candidato = new File(cartella, nomeFile + "." + TIPI[i][0]);
+                for (String[] tipo : TIPI) {
+                    File candidato = new File(cartella, nomeFile + "." + tipo[0]);
 
                     if (candidato.isFile()) {
                         file = candidato;
-                        tipo = TIPI[i][1];
+                        tipoMime = tipo[1];
                         break;
                     }
                 }
@@ -84,16 +91,15 @@ public class Server {
                 System.out.println("Cerco: " + nomeFile);
 
                 if (file == null) {
-                    out.println("404 Not Found");
-                    out.println();
+                    errore(out, "404 Not Found");
                     continue;
                 }
 
                 try {
                     byte[] dati = Files.readAllBytes(file.toPath());
 
-                    out.println("202 OK");
-                    out.println("Content-Type: " + tipo);
+                    out.println("ARCH/1.0 200 OK");
+                    out.println("Content-Type: " + tipoMime);
                     out.println("Content-Length: " + dati.length);
                     out.println();
                     out.flush();
@@ -102,8 +108,7 @@ public class Server {
                     socket.getOutputStream().flush();
 
                 } catch (IOException e) {
-                    out.println("500 Internal Server Error");
-                    out.println();
+                    errore(out, "500 Internal Server Error");
                     System.err.println("Errore durante la lettura di "
                             + file.getName() + ": " + e.getMessage());
                 }
@@ -111,9 +116,11 @@ public class Server {
             } catch (IOException e) {
                 System.err.println("Errore di connessione: " + e.getMessage());
             }
-        } while (attivo);
+        }
+    }
 
-        server.close();
-        System.out.println("Server spento.");
+    private static void errore(PrintWriter out, String stato) {
+        out.println("ARCH/1.0 " + stato);
+        out.println();
     }
 }
