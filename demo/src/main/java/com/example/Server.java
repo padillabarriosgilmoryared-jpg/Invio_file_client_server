@@ -34,7 +34,7 @@ public class Server {
                 }
 
                 if (richiesta.trim().isEmpty()) {
-                    out.println("ERR SYNTAX");
+                    out.println("400 Bad Request");
                     out.println();
                     continue;
                 }
@@ -47,13 +47,13 @@ public class Server {
                 String[] parti = richiesta.trim().split("\\s+");
 
                 if (!parti[0].equals("LEGGI")) {
-                    out.println("ERR UNKNOWNCMD");
+                    out.println("501 Not Implemented");
                     out.println();
                     continue;
                 }
 
                 if (parti.length != 2) {
-                    out.println("ERR SYNTAX");
+                    out.println("400 Bad Request");
                     out.println();
                     continue;
                 }
@@ -62,21 +62,21 @@ public class Server {
 
                 if (nomeFile.contains(".") || nomeFile.contains("/")
                         || nomeFile.contains("\\") || nomeFile.contains(" ")) {
-                    out.println("ERR SYNTAX");
+                    out.println("400 Bad Request");
                     out.println();
                     continue;
                 }
 
                 File cartella = new File("documenti");
                 File file = null;
-                String tipoMime = null;
+                String tipo = null;
 
                 for (int i = 0; i < TIPI.length; i++) {
                     File candidato = new File(cartella, nomeFile + "." + TIPI[i][0]);
 
                     if (candidato.isFile()) {
                         file = candidato;
-                        tipoMime = TIPI[i][1];
+                        tipo = TIPI[i][1];
                         break;
                     }
                 }
@@ -84,7 +84,7 @@ public class Server {
                 System.out.println("Cerco: " + nomeFile);
 
                 if (file == null) {
-                    out.println("ERR NOTFOUND");
+                    out.println("404 Not Found");
                     out.println();
                     continue;
                 }
@@ -92,8 +92,8 @@ public class Server {
                 try {
                     byte[] dati = Files.readAllBytes(file.toPath());
 
-                    out.println("OK FILE");
-                    out.println("Content-Type: " + tipoMime);
+                    out.println("202 OK");
+                    out.println("Content-Type: " + tipo);
                     out.println("Content-Length: " + dati.length);
                     out.println();
                     out.flush();
@@ -102,7 +102,7 @@ public class Server {
                     socket.getOutputStream().flush();
 
                 } catch (IOException e) {
-                    out.println("ERR READ");
+                    out.println("500 Internal Server Error");
                     out.println();
                     System.err.println("Errore durante la lettura di "
                             + file.getName() + ": " + e.getMessage());
